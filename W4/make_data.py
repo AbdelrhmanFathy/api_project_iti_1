@@ -52,7 +52,10 @@ for index in range(1, 31):
         day = 1
         customer = "أحمد محمود"
         status = "paid"
-
+        
+    if day == 3 and index not in (11, 12):
+        day = 7
+        
     if index == 5:
         unit_price = "abc"
     if index == 6:
