@@ -1,0 +1,6 @@
+- Python 3.11+, standard library only (no pandas, no external packages).
+- Run the module: `python daily_sales.py orders.csv`. Run tests: `pytest tests/ -q`.
+- Money is `decimal.Decimal`; quantize to 2 decimals with `ROUND_HALF_UP` at display only. Never use `float` for money.
+- Read CSV files with `encoding="utf-8-sig"` (handles Excel BOM). Write files as `encoding="utf-8"`.
+- Bad rows must print `WARNING: order_id=<id>: <reason>` to stderr and set exit code 1 — no silent `except: continue`.
+- Do not modify `SPEC.md` or `tests/` without asking first.
