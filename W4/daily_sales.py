@@ -1,11 +1,12 @@
 import csv
 import sys
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation,ROUND_HALF_UP
 
 
-def parse_orders(path: str) -> list[dict]:
+def parse_orders(path: str) -> tuple[list[dict], int]:
     orders = []
+    warning_count = 0
 
     with open(path, "r", encoding="utf-8-sig", newline="") as csvfile:
         reader = csv.DictReader(csvfile)
@@ -43,11 +44,9 @@ def parse_orders(path: str) -> list[dict]:
                 unit_price = None
 
             if bad_fields:
-                print(
-                    f"WARNING: order_id={order_id}: "
-                    + " | ".join(bad_fields),
-                    file=sys.stderr,
-                )
+                reason = bad_fields[0]  
+                print(f"WARNING: order_id={order_id}: {reason}", file=sys.stderr)               
+                warning_count += 1
                 continue
 
             orders.append(
@@ -62,81 +61,46 @@ def parse_orders(path: str) -> list[dict]:
                 }
             )
 
-    return orders
+    return orders, warning_count
 
-def summarize_by_day(orders: list[dict]) -> dict:
-    summary = {}
-
+def summarize_by_day(orders: list[dict]) -> list[dict]:
+    by_date: dict[date, list[dict]] = {}
     for order in orders:
-        day = order["date"].day
-        if day not in summary:
-            summary[day] = {
-                "total_orders": 0,
-                "total_qty": 0,
-                "total_revenue": Decimal("0.00"),
-            }
+        by_date.setdefault(order["date"], []).append(order)
 
-        summary[day]["total_orders"] += 1
-        summary[day]["total_qty"] += order["qty"]
-        summary[day]["total_revenue"] += order["qty"] * order["unit_price"]
-
-    return summary
-
-
-from contextlib import redirect_stderr
-from decimal import ROUND_HALF_UP
-from io import StringIO
+    result = []
+    for day in sorted(by_date):
+        paid = [o for o in by_date[day] if o["status"].strip().lower() == "paid"]
+        if not paid:
+            result.append({"date": day, "paid_count": 0,
+                           "revenue": Decimal("0.00"),
+                           "best_seller": None, "best_qty": 0})
+            continue
+        revenue = sum((o["qty"] * o["unit_price"] for o in paid),
+                      Decimal("0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        quantities: dict[str, int] = {}
+        for o in paid:
+            quantities[o["product"]] = quantities.get(o["product"], 0) + o["qty"]
+        best_seller, best_qty = min(quantities.items(),
+                                    key=lambda kv: (-kv[1], kv[0]))
+        result.append({"date": day, "paid_count": len(paid),
+                       "revenue": revenue, "best_seller": best_seller,
+                       "best_qty": best_qty})
+    return result
 
 
 def main() -> None:
     path = sys.argv[1]
-    warning_output = StringIO()
-    with redirect_stderr(warning_output):
-        orders = parse_orders(path)
-
-    warnings = warning_output.getvalue()
-    sys.stderr.write(warnings)
-
-    summarize_by_day(orders)
-
-    orders_by_date = {}
-    for order in orders:
-        orders_by_date.setdefault(order["date"], []).append(order)
-
-    for day in sorted(orders_by_date):
-        paid_orders = [
-            order
-            for order in orders_by_date[day]
-            if order["status"].strip().lower() == "paid"
-        ]
-
-        if not paid_orders:
-            print(f"{day.isoformat()}: 0 paid orders, 0.00 EGP, best seller: -")
-            continue
-
-        revenue = sum(
-            (order["qty"] * order["unit_price"] for order in paid_orders),
-            Decimal("0"),
-        ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-
-        product_quantities = {}
-        for order in paid_orders:
-            product = order["product"]
-            product_quantities[product] = (
-                product_quantities.get(product, 0) + order["qty"]
-            )
-        best_seller, quantity = min(
-            product_quantities.items(),
-            key=lambda item: (-item[1], item[0]),
-        )
-
-        print(
-            f"{day.isoformat()}: {len(paid_orders)} paid orders, "
-            f"{revenue:.2f} EGP, best seller: {best_seller} ({quantity})"
-        )
-
-    sys.exit(1 if warnings else 0)
-
-
+    orders, warning_count = parse_orders(path)     # ← no redirect_stderr
+    for row in summarize_by_day(orders):
+        if row["paid_count"] == 0:
+            print(f"{row['date'].isoformat()}: 0 paid orders, 0.00 EGP, best seller: -")
+        else:
+            print(f"{row['date'].isoformat()}: {row['paid_count']} paid orders, "
+                  f"{row['revenue']:.2f} EGP, "
+                  f"best seller: {row['best_seller']} ({row['best_qty']})")
+    sys.exit(1 if warning_count else 0)
+    
+    
 if __name__ == "__main__":
     main()
