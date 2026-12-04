@@ -1,0 +1,1 @@
+| 4 | Agent | "Create make_data.py that generates orders.csv ... (MUST include tricky rows 1–6)" | Accepted with edits: all 6 tricky rows present, BUT the loop let a random row (O026, Banana qty=1) land on 2026-11-03, breaking the tie case. Fixed in commit e39f919 by forcing non-O011/O012 rows off day 3. |
