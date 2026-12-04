@@ -63,3 +63,21 @@ def parse_orders(path: str) -> list[dict]:
             )
 
     return orders
+
+def summarize_by_day(orders: list[dict]) -> dict:
+    summary = {}
+
+    for order in orders:
+        day = order["date"].day
+        if day not in summary:
+            summary[day] = {
+                "total_orders": 0,
+                "total_qty": 0,
+                "total_revenue": Decimal("0.00"),
+            }
+
+        summary[day]["total_orders"] += 1
+        summary[day]["total_qty"] += order["qty"]
+        summary[day]["total_revenue"] += order["qty"] * order["unit_price"]
+
+    return summary
